@@ -58,6 +58,14 @@ This repository is a derivative of
   unit file from `/etc/systemd/system`; no boot check may remain while unlocked. The GUI
   must not inject drivers at startup. If service setup fails during locking, roll back the
   adapter and stock modules.
+- **SELinux module loading**: the boot service runs as `unconfined_service_t`. Fedora's
+  targeted policy lets that domain load `modules_object_t` (via `can_load_kernmodule`)
+  while `secure_mode_insmod` is off, but denies `lib_t`. Keep
+  `/usr/lib/mi-pc-manager/modules/` labeled `modules_object_t` through the file-context
+  policy module in `selinux/`; do not add broad `module_load` allow rules. The RPM
+  `%post` must load the policy and run `restorecon`; adapter writes inherit the directory
+  label. Verify failed boots with `journalctl -u mi-pc-manager-lock.service` and
+  `ausearch -m avc`.
 - **External desktop tools**: long-lived helper apps (system monitor, calculator, editor,
   screenshot, etc.) must be launched through a separate `systemd-run --user` transient
   unit, never as direct children of the GUI. A direct child inherits the KDE

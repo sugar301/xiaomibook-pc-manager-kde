@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#
+# My kernel modules live outside /lib/modules, but systemd starts the boot
+# service as unconfined_service_t. That domain may load modules_object_t,
+# while a module labeled lib_t is denied. Label the private module directory
+# like a regular kernel-module directory; new adapter modules inherit the
+# directory label.
+/usr/lib/mi-pc-manager/modules(/.*)?    system_u:object_r:modules_object_t:s0

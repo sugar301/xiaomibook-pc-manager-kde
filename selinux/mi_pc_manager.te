@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#
+# The boot service runs as unconfined_service_t. Fedora's targeted policy
+# already grants the can_load_kernmodule attribute permission to load
+# modules_object_t while the secure_mode_insmod boolean is off. This module
+# therefore only supplies file contexts; it does not add any allow rules.
+module mi_pc_manager 1.0.0;
+
+require {
+    type modules_object_t;
+}

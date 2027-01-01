@@ -5,6 +5,7 @@
 #
 # Requirements (Fedora):
 #   sudo dnf install rpm-build rpmdevtools \
+#       checkpolicy policycoreutils \
 #       qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel
 #
 # Usage:
@@ -51,7 +52,7 @@ tar -C "$APP_DIR" \
     --transform="s,^,$NAME-$VERSION/," \
     -czf "$TOP/SOURCES/$NAME-$VERSION.tar.gz" \
     LICENSE README.md NOTICE AGENTS.md mi-pc-manager.pro resources.qrc \
-    assets helper packaging src
+    assets helper packaging selinux src
 
 "$RPMBUILD" \
     --define "_topdir $TOP" \

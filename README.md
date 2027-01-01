@@ -48,6 +48,7 @@ kscreen 集成和桌面工具入口，并在此基础上增加了**可导入的�
 ├── src/                    # Qt6 C++ / QML 应用
 ├── helper/                 # 提权 helper、适配器包安装工具、Polkit 策略
 ├── packaging/              # desktop 文件、systemd、install-local、PKGBUILD、RPM spec
+├── selinux/                # 开机服务加载模块所需的 SELinux 文件上下文
 ├── adapters/
 │   ├── packages/           # 适配器包定义：adapter.json + page.qml
 │   ├── drivers/            # 两个内核模块源码（GPL-2.0-or-later）
@@ -84,6 +85,7 @@ kscreen 集成和桌面工具入口，并在此基础上增加了**可导入的�
 ```bash
 # Qt、内核头文件和打包基础依赖
 sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel \
+    checkpolicy policycoreutils \
     layer-shell-qt-devel polkit python3 kmod procps-ng \
     gcc make "kernel-devel-$(uname -r)"
 
@@ -94,7 +96,7 @@ bash adapters/build-packages.sh --rebuild-drivers
 qmake6 mi-pc-manager.pro
 make -j"$(nproc)"
 
-# 安装 helper、Polkit 策略、systemd 服务模板和 root 目录（不会加载模块）
+# 安装 helper、Polkit 策略、systemd 服务模板、SELinux 策略和 root 目录（不会加载模块）
 sudo bash packaging/install-local.sh
 
 ./mi-pc-manager
@@ -112,18 +114,20 @@ adapters/release/xiaomi-tm2307-adapter-1.0.0.tar.gz
 
 ```bash
 sudo dnf install rpm-build rpmdevtools \
+    checkpolicy policycoreutils \
     qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel
 bash packaging/rpm/build-rpm.sh
-# 如果之前安装过 0.4.0-3 / 0.4.0-4，先卸载，再安装新包
+# 如果之前安装过同版本或旧版，先卸载，再安装新包
 sudo dnf remove mi-pc-manager
 sudo dnf install ./dist/mi-pc-manager-0.4.0-fc45.x86_64.rpm
 ```
 
 新包显示版本为 `0.4.0-fc45`，没有 Epoch。因为 RPM 会把 `fc45` 判定为比旧包的数字
-release `3` / `4` 更旧，已安装旧版时需要先卸载再安装。RPM 的 `Packager`、`Vendor`
-以及 AppStream 元数据里的开发者均显示为 `sugar301`，RPM 描述中包含仓库地址。
+release `3` / `4` 更旧，而且同版本 RPM 也不能直接升级，已安装同版本或旧版时需要先
+卸载再安装。RPM 的 `Packager`、`Vendor` 以及 AppStream 元数据里的开发者均显示为
+`sugar301`，RPM 描述中包含仓库地址。
 
-RPM **只包含应用本体、helper、Polkit 策略、AppStream 元数据和 systemd 服务模板，不包含适配器或内核模块**。
+RPM **只包含应用本体、helper、Polkit 策略、AppStream 元数据、SELinux 文件上下文策略和 systemd 服务模板，不包含适配器或内核模块**。
 安装后从「适配」页导入 `adapters/release/*.tar.gz` 即可。
 
 ### Arch Linux
@@ -134,6 +138,9 @@ RPM **只包含应用本体、helper、Polkit 策略、AppStream 元数据和 sy
 cd packaging
 makepkg -si
 ```
+
+如果系统启用了 SELinux，并且装有 `checkpolicy` 和 `policycoreutils`，PKGBUILD 会一并
+编译和安装同一份文件上下文策略；没有这些工具时不会强行依赖，普通 Arch 构建仍可继续。
 
 ## 适配器包与驱动
 
@@ -185,6 +192,30 @@ xiaomi-tm2307-adapter-1.0.0.tar.gz
 > 适配器模块是通过 `insmod` 从固定路径加载的，不在当前内核的 `modules.dep` 中。
 > 因此解除锁定必须优先用 `rmmod`；仅执行 `modprobe -r xiaomi_mifs_wmi` 会报
 > `Module not found`，无法触发解除流程。
+
+### SELinux
+
+Fedora 的 targeted 策略下，systemd 开机服务运行在 `unconfined_service_t`，该域默认
+不能加载标为 `lib_t` 的文件；直接加载 `/usr/lib/mi-pc-manager/modules/` 下的模块会得到
+`module_load` 拒绝。RPM 会安装一个只提供文件上下文的 SELinux 策略模块，把该目录标成
+`modules_object_t`，开机服务就能像加载普通内核模块一样加载适配器。策略没有添加全局
+`module_load` 允许规则，也没有修改 `secure_mode_insmod` 布尔值。可以用
+`getsebool secure_mode_insmod` 检查；该布尔值为 `on` 时开机服务仍可能被拒绝，本包不会
+自动修改它。
+
+如果手动安装或升级后仍然看到 SELinux 拒绝，可执行：
+
+```bash
+sudo semodule -i /usr/share/selinux/packages/targeted/mi-pc-manager.pp
+sudo restorecon -RF /usr/lib/mi-pc-manager/modules
+sudo ausearch -m avc -ts recent
+```
+
+查看该文件上下文是否为 `modules_object_t`：
+
+```bash
+ls -Z /usr/lib/mi-pc-manager/modules/
+```
 
 ### 内核升级
 

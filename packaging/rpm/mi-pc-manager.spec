@@ -17,6 +17,8 @@ BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  layer-shell-qt-devel
 BuildRequires:  desktop-file-utils
+BuildRequires:  checkpolicy
+BuildRequires:  policycoreutils
 
 Requires:       python3
 Requires:       kmod
@@ -30,6 +32,8 @@ Requires:       layer-shell-qt
 Requires(post):  systemd
 Requires(preun): systemd
 Requires(postun): systemd
+Requires(post):  policycoreutils
+Requires(preun): policycoreutils
 
 Recommends:     power-profiles-daemon
 Recommends:     wireplumber
@@ -40,9 +44,10 @@ Mi PC Manager for Linux is a lightweight Qt6/QML hardware and power control
 center for Xiaomi and RedmiBook laptops on KDE Plasma / Wayland.
 
 This package contains the generic application, its narrow privileged helper,
-the Polkit policy and the boot-load service template. The service is installed
-only while an adapter is locked. Hardware adapters (including their QML pages
-and kernel drivers) are deliberately NOT bundled:
+the Polkit policy, the boot-load service template and the SELinux file-context
+policy needed by the boot service. The service is installed only while an
+adapter is locked. Hardware adapters (including their QML pages and kernel
+drivers) are deliberately NOT bundled:
 they are distributed as separate adapter archives and imported from the
 application's Adapter page. The application starts without loading any kernel
 module.
@@ -56,6 +61,9 @@ https://github.com/sugar301/xiaomibook-pc-manager-kde
 %build
 qmake6 mi-pc-manager.pro
 %make_build
+checkmodule -M -m -o mi_pc_manager.mod selinux/mi_pc_manager.te
+semodule_package -o mi_pc_manager.pp -m mi_pc_manager.mod \
+    -f selinux/mi_pc_manager.fc
 
 %install
 install -Dpm0755 mi-pc-manager %{buildroot}%{_bindir}/mi-pc-manager
@@ -92,7 +100,20 @@ sed -i 's|/usr/local/bin/mi-pc-manager|/usr/bin/mi-pc-manager|g' \
 install -Dpm0755 packaging/bind-kde-hotkey.sh \
     %{buildroot}%{_datadir}/mi-pc-manager/bind-kde-hotkey.sh
 
+install -Dpm0644 mi_pc_manager.pp \
+    %{buildroot}%{_datadir}/selinux/packages/targeted/mi-pc-manager.pp
+
 %post
+if command -v semodule >/dev/null 2>&1; then
+    if ! semodule -i %{_datadir}/selinux/packages/targeted/mi-pc-manager.pp \
+            >/dev/null 2>&1; then
+        echo "警告：无法加载 SELinux 策略模块，开机锁定可能需要手动授权" >&2
+    fi
+fi
+if command -v restorecon >/dev/null 2>&1; then
+    restorecon -RF /usr/lib/mi-pc-manager/modules >/dev/null 2>&1 || :
+fi
+
 if [ -x /usr/bin/systemctl ]; then
     # Migrate older packages that installed and enabled a persistent vendor
     # unit. The helper now installs the service from the template only while
@@ -113,6 +134,13 @@ fi
 
 %preun
 if [ "$1" -eq 0 ]; then
+    if command -v semodule >/dev/null 2>&1; then
+        semodule -r mi_pc_manager >/dev/null 2>&1 || :
+    fi
+    if command -v restorecon >/dev/null 2>&1 && \
+            [ -d /usr/lib/mi-pc-manager/modules ]; then
+        restorecon -RF /usr/lib/mi-pc-manager/modules >/dev/null 2>&1 || :
+    fi
     if [ -x /usr/bin/systemctl ]; then
         /usr/bin/systemctl disable --now mi-pc-manager-lock.service >/dev/null 2>&1 || :
     fi
@@ -142,6 +170,7 @@ fi
 %{_datadir}/metainfo/io.github.mangogong.mipcmanager.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/mi-pc-manager.svg
 %{_datadir}/mi-pc-manager/bind-kde-hotkey.sh
+%{_datadir}/selinux/packages/targeted/mi-pc-manager.pp
 
 %changelog
 * Fri Jan 01 2027 sugar301 <https://github.com/sugar301> - 0.4.0-fc45
@@ -154,6 +183,8 @@ fi
   the package description.
 - Add AppStream metadata so software centers show sugar301 as the
   developer instead of an unknown author.
+- Add a SELinux file-context policy module that labels adapter modules as
+  modules_object_t, so the unconfined_service_t boot service can load them.
 
 * Fri Jan 01 2027 sugar301 <https://github.com/sugar301> - 0.4.0-4
 - Install and enable the boot-load service only while an adapter is locked.

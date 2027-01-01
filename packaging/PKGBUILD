@@ -54,6 +54,12 @@ build() {
   cd "${srcdir}/${pkgname}"
   qmake6 mi-pc-manager.pro
   make -j"$(nproc)"
+  if command -v checkmodule >/dev/null 2>&1 &&
+     command -v semodule_package >/dev/null 2>&1; then
+    checkmodule -M -m -o mi_pc_manager.mod selinux/mi_pc_manager.te
+    semodule_package -o mi_pc_manager.pp -m mi_pc_manager.mod \
+      -f selinux/mi_pc_manager.fc
+  fi
 }
 
 package() {
@@ -94,6 +100,11 @@ package() {
 
   install -Dm644 packaging/mi-pc-manager.metainfo.xml \
     "${pkgdir}/usr/share/metainfo/io.github.mangogong.mipcmanager.metainfo.xml"
+
+  if [ -f mi_pc_manager.pp ]; then
+    install -Dm644 mi_pc_manager.pp \
+      "${pkgdir}/usr/share/selinux/packages/targeted/mi-pc-manager.pp"
+  fi
 
   install -Dm755 packaging/bind-kde-hotkey.sh \
     "${pkgdir}/usr/share/mi-pc-manager/bind-kde-hotkey.sh"

@@ -6,6 +6,7 @@
 #   - helpers for installing adapter packages
 #   - polkit policy
 #   - mi-pc-manager-lock.service template (installed by the helper only while locked)
+#   - SELinux file-context policy for loading adapter modules from the boot service
 #   - empty adapter/module directories
 #
 # Hardware adapters are NOT built into this software and are NOT installed
@@ -22,6 +23,46 @@ MODULE_DIR="/usr/lib/mi-pc-manager/modules"
 SERVICE_TEMPLATE="/usr/lib/mi-pc-manager/mi-pc-manager-lock.service"
 SERVICE_FILE="/etc/systemd/system/mi-pc-manager-lock.service"
 LOCK_FILE="/var/lib/mi-pc-manager/locked-adapter"
+SELINUX_POLICY_DIR="/usr/share/selinux/packages/targeted"
+SELINUX_POLICY_FILE="$SELINUX_POLICY_DIR/mi-pc-manager.pp"
+
+install_selinux_policy() {
+    if ! command -v semodule >/dev/null 2>&1 ||
+       ! command -v restorecon >/dev/null 2>&1; then
+        echo "警告：缺少 policycoreutils，未安装 SELinux 策略" >&2
+        return 0
+    fi
+    if command -v selinuxenabled >/dev/null 2>&1 && ! selinuxenabled; then
+        echo "SELinux 未启用，跳过 SELinux 策略安装"
+        return 0
+    fi
+    if ! command -v checkmodule >/dev/null 2>&1 ||
+       ! command -v semodule_package >/dev/null 2>&1; then
+        echo "警告：缺少 checkpolicy，未安装 SELinux 策略" >&2
+        return 0
+    fi
+
+    local tmpdir
+    tmpdir="$(mktemp -d)"
+    if ! checkmodule -M -m -o "$tmpdir/mi_pc_manager.mod" \
+            "$REPO_DIR/selinux/mi_pc_manager.te" ||
+       ! semodule_package -o "$tmpdir/mi-pc-manager.pp" \
+            -m "$tmpdir/mi_pc_manager.mod" \
+            -f "$REPO_DIR/selinux/mi_pc_manager.fc"; then
+        echo "警告：无法编译 SELinux 策略模块" >&2
+        rm -rf "$tmpdir"
+        return 0
+    fi
+    install -d -m 0755 -o root -g root "$SELINUX_POLICY_DIR"
+    install -m 0644 -o root -g root "$tmpdir/mi-pc-manager.pp" \
+        "$SELINUX_POLICY_FILE"
+    rm -rf "$tmpdir"
+    if ! semodule -i "$SELINUX_POLICY_FILE" >/dev/null 2>&1; then
+        echo "警告：无法加载 SELinux 策略模块，开机锁定可能需要手动授权" >&2
+        return 0
+    fi
+    restorecon -RF "$MODULE_DIR" >/dev/null 2>&1 || true
+}
 
 if [[ "${EUID}" -ne 0 ]]; then
     echo "请用 sudo 运行：sudo bash packaging/install-local.sh [适配器包.tar.gz ...]" >&2
@@ -63,6 +104,8 @@ install -m 0644 -o root -g root \
     "$REPO_DIR/packaging/mi-pc-manager-lock.service" \
     "$SERVICE_TEMPLATE"
 
+install_selinux_policy
+
 # Migrate the earlier local-install layout. The app prefers /usr/libexec;
 # leaving the old helper around only risks confusion.
 rm -f /usr/local/libexec/mi-pc-manager-helper
@@ -93,6 +136,9 @@ echo "  $HELPER_PATH"
 echo "  $PACKAGE_HELPER_PATH"
 echo "  /usr/share/polkit-1/actions/io.github.mangogong.mipcmanager.policy"
 echo "  $SERVICE_TEMPLATE（开机服务模板）"
+if [[ -f "$SELINUX_POLICY_FILE" ]]; then
+    echo "  $SELINUX_POLICY_FILE（SELinux 文件上下文策略）"
+fi
 echo "  $ADAPTER_DIR（适配器包）"
 echo "  $MODULE_DIR（适配器驱动）"
 echo
