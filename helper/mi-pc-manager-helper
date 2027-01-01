@@ -1,0 +1,417 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Strict allowlisted privileged helper for mi-pc-manager-linux.
+#
+# Hardware-specific adapters are root-owned packages under
+# /usr/lib/mi-pc-manager/adapters/<id>/. The helper never accepts arbitrary
+# module paths or shell snippets: it resolves <id> to the fixed root-owned
+# adapter package and its <id>.ko module, then validates ownership, DMI,
+# vermagic and Secure Boot before touching the kernel.
+set -euo pipefail
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PACKAGE_HELPER="$SCRIPT_DIR/mi-pc-manager-package"
+ADAPTERS_DIR="/usr/lib/mi-pc-manager/adapters"
+MODULE_DIR="/usr/lib/mi-pc-manager/modules"
+STATE_DIR="/var/lib/mi-pc-manager"
+LOCK_FILE="$STATE_DIR/locked-adapter"
+
+find_battery() {
+    for b in /sys/class/power_supply/BAT*; do
+        if [[ -d "$b" ]]; then
+            echo "$b"
+            return 0
+        fi
+    done
+    return 1
+}
+
+fail() {
+    echo "错误：$*" >&2
+    exit 1
+}
+
+validate_adapter_id() {
+    [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]
+}
+
+package_helper() {
+    command -v python3 >/dev/null 2>&1 || fail "缺少 python3"
+    [[ -f "$PACKAGE_HELPER" ]] || fail "缺少适配器包工具：$PACKAGE_HELPER"
+    python3 "$PACKAGE_HELPER" "$@"
+}
+
+package_field() {
+    package_helper field "$1" "$2"
+}
+
+ensure_state_dir() {
+    if [[ ! -d "$STATE_DIR" ]]; then
+        install -d -m 0755 -o root -g root "$STATE_DIR"
+    fi
+}
+
+save_lock_state() {
+    local id="$1"
+    ensure_state_dir
+    printf '%s\n' "$id" > "$LOCK_FILE.new"
+    chown root:root "$LOCK_FILE.new"
+    chmod 0644 "$LOCK_FILE.new"
+    mv -f "$LOCK_FILE.new" "$LOCK_FILE"
+}
+
+clear_lock_state() {
+    local id="$1"
+    if [[ -f "$LOCK_FILE" ]] &&
+       [[ "$(cat "$LOCK_FILE" 2>/dev/null || true)" == "$id" ]]; then
+        rm -f "$LOCK_FILE"
+    fi
+}
+
+# Every directory from MODULE_DIR up to / must be root-owned and not
+# group/world writable, otherwise a normal user could swap the module.
+require_root_owned_tree() {
+    local dir="$1" owner mode
+    while [[ -n "$dir" ]]; do
+        owner="$(stat -c '%u' "$dir" 2>/dev/null || echo -1)"
+        mode="$(stat -c '%a' "$dir" 2>/dev/null || echo 777)"
+        if [[ "$owner" != "0" ]] || (( (8#$mode & 0022) != 0 )); then
+            return 1
+        fi
+        [[ "$dir" == "/" ]] && break
+        dir="$(dirname "$dir")"
+    done
+    return 0
+}
+
+secure_boot_enabled() {
+    local f
+    for f in /sys/firmware/efi/efivars/SecureBoot-*; do
+        [[ -e "$f" ]] || continue
+        [[ "$(od -An -tu1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')" == "1" ]] && return 0
+        return 1
+    done
+    return 1
+}
+
+is_loaded() {
+    local loaded
+    loaded="$(lsmod | awk 'NR>1 {print $1}')"
+    grep -qx "$1" <<<"$loaded"
+}
+
+module_loaded() {
+    [[ -d "/sys/module/$1" ]]
+}
+
+STOCK_MODULES=()
+PROBE_PATHS=()
+NEEDS_KERNEL=""
+MODULE_NAME=""
+
+load_package_meta() {
+    local id="$1" out item
+
+    NEEDS_KERNEL="$(package_field "$id" needs_kernel_control)" ||
+        fail "无法读取适配器包元数据：$id"
+    MODULE_NAME="$(package_field "$id" module_name)" ||
+        fail "无法读取适配器包元数据：$id"
+
+    STOCK_MODULES=()
+    out="$(package_field "$id" stock_modules)" ||
+        fail "无法读取适配器包元数据：$id"
+    while IFS= read -r item; do
+        [[ -n "$item" ]] && STOCK_MODULES+=("$item")
+    done <<<"$out"
+
+    PROBE_PATHS=()
+    out="$(package_field "$id" probe_paths)" ||
+        fail "无法读取适配器包元数据：$id"
+    while IFS= read -r item; do
+        [[ -n "$item" ]] && PROBE_PATHS+=("$item")
+    done <<<"$out"
+}
+
+all_probes_present() {
+    local pattern
+    (( ${#PROBE_PATHS[@]} > 0 )) || return 1
+    for pattern in "${PROBE_PATHS[@]}"; do
+        compgen -G "$pattern" >/dev/null || return 1
+    done
+    return 0
+}
+
+wait_for_probes() {
+    local i
+    for i in $(seq 1 50); do
+        all_probes_present && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+MODULE_PATH=""
+MODULE_ACTUAL_NAME=""
+
+validate_module_path() {
+    local path="$1" expected_name="$2" owner mode vermagic actual
+    [[ -f "$path" && ! -L "$path" ]] ||
+        fail "内核模块不存在：$path（请先导入含驱动的适配器包）"
+    owner="$(stat -c '%u' "$path")"
+    [[ "$owner" == "0" ]] || fail "内核模块不属于 root：$path"
+    mode="$(stat -c '%a' "$path")"
+    (( (8#$mode & 0022) == 0 )) || fail "内核模块可被非 root 用户写入：$path"
+    require_root_owned_tree "$MODULE_DIR" ||
+        fail "模块目录链中存在非 root 可写目录：$MODULE_DIR"
+
+    command -v modinfo >/dev/null || fail "缺少 modinfo（kmod）"
+    vermagic="$(modinfo -F vermagic "$path" 2>/dev/null | awk '{print $1}')"
+    [[ "$vermagic" == "$(uname -r)" ]] ||
+        fail "模块 vermagic（$vermagic）与当前内核（$(uname -r)）不一致，请重新导入适配器包"
+
+    actual="$(modinfo -F name "$path" 2>/dev/null || true)"
+    [[ -n "$actual" ]] || fail "无法读取模块名：$path"
+    if [[ -n "$expected_name" && "$actual" != "$expected_name" ]]; then
+        fail "模块名与适配器清单不一致（实际 $actual，期望 $expected_name）"
+    fi
+
+    if secure_boot_enabled; then
+        grep -aq '~Module signature appended~' "$path" ||
+            fail "Secure Boot 已开启，但模块未签名"
+    fi
+
+    MODULE_PATH="$path"
+    MODULE_ACTUAL_NAME="$actual"
+}
+
+try_unload_module() {
+    local module="$1"
+    if is_loaded "$module"; then
+        # Adapter modules are insmod'ed from /usr/lib/mi-pc-manager/modules
+        # and are therefore not in /lib/modules/$(uname -r)/modules.dep.
+        # `modprobe -r` cannot find them and fails with "Module not found";
+        # `rmmod` works for both insmod'ed adapter modules and modprobe-loaded
+        # stock modules.
+        rmmod "$module" 2>/dev/null ||
+            modprobe -r "$module" 2>/dev/null ||
+            return 1
+        sleep 0.2
+        is_loaded "$module" && return 1
+    fi
+    return 0
+}
+
+unload_module() {
+    try_unload_module "$1" ||
+        fail "无法卸载当前驱动 $1（可能仍在使用中或为内置驱动）"
+}
+
+rollback_stock() {
+    local target_module="$1"
+    shift
+    if is_loaded "$target_module"; then
+        rmmod "$target_module" 2>/dev/null || true
+    fi
+    local m
+    for m in "$@"; do
+        modprobe "$m" 2>/dev/null || true
+    done
+}
+
+load_module_dependencies() {
+    local path="$1" deps dep
+    deps="$(modinfo -F depends "$path" 2>/dev/null || true)"
+    [[ -n "$deps" ]] || return 0
+    local IFS=','
+    for dep in $deps; do
+        dep="${dep// /}"
+        [[ -n "$dep" ]] || continue
+        modprobe "$dep" >/dev/null 2>&1 || true
+    done
+}
+
+lock_adapter() {
+    local id="$1" module_file module m
+    validate_adapter_id "$id" || fail "非法的适配器 ID：$id"
+    package_helper check "$id" >/dev/null ||
+        fail "适配器包不存在或无效：$id"
+    package_helper match-dmi "$id" >/dev/null ||
+        fail "DMI 与适配器 $id 不匹配"
+
+    load_package_meta "$id"
+    [[ "$NEEDS_KERNEL" == "1" ]] || fail "该适配器不需要内核控制"
+
+    module_file="$MODULE_DIR/$id.ko"
+    validate_module_path "$module_file" "$MODULE_NAME"
+    module="$MODULE_ACTUAL_NAME"
+
+    if is_loaded "$module"; then
+        if all_probes_present; then
+            save_lock_state "$id"
+            echo "适配器已处于锁定状态，无需重复操作"
+            return 0
+        fi
+        # A stale/incomplete load: remove it before loading cleanly.
+        unload_module "$module"
+    fi
+
+    local stock_loaded=()
+    for m in "${STOCK_MODULES[@]}"; do
+        if module_loaded "$m" && ! is_loaded "$m"; then
+            fail "原厂驱动 $m 是内置驱动，无法替换"
+        fi
+        if is_loaded "$m"; then
+            stock_loaded+=("$m")
+        fi
+    done
+
+    local unloaded_stock=()
+    for m in "${stock_loaded[@]}"; do
+        if ! try_unload_module "$m"; then
+            local x
+            for x in "${unloaded_stock[@]}"; do
+                modprobe "$x" 2>/dev/null || true
+            done
+            fail "无法卸载原厂驱动 $m（可能仍在使用中）"
+        fi
+        unloaded_stock+=("$m")
+    done
+
+    load_module_dependencies "$MODULE_PATH"
+
+    if ! insmod "$MODULE_PATH"; then
+        rollback_stock "$module" "${stock_loaded[@]}"
+        fail "加载模块失败：$MODULE_PATH（已尝试回滚到原厂驱动）"
+    fi
+
+    if ! wait_for_probes; then
+        rollback_stock "$module" "${stock_loaded[@]}"
+        fail "模块已加载但适配器接口未出现，已回滚到原厂驱动；请用 dmesg 查看原因"
+    fi
+
+    save_lock_state "$id"
+    echo "已开启内核控制：$id（重启后仍加载，直到手动解除）"
+}
+
+unlock_adapter() {
+    local id="$1" module_file module bat m
+    validate_adapter_id "$id" || fail "非法的适配器 ID：$id"
+    package_helper check "$id" >/dev/null ||
+        fail "适配器包不存在或无效：$id"
+    load_package_meta "$id"
+
+    module_file="$MODULE_DIR/$id.ko"
+    module=""
+    if [[ -f "$module_file" ]]; then
+        module="$(modinfo -F name "$module_file" 2>/dev/null || true)"
+    fi
+    [[ -n "$module" ]] || module="$MODULE_NAME"
+    [[ -n "$module" ]] || fail "无法确定适配器驱动名：$id"
+
+    if ! is_loaded "$module"; then
+        # A persistent lock may exist even if the module failed to load at
+        # boot. Clearing it here allows a manual rollback.
+        clear_lock_state "$id"
+        for m in "${STOCK_MODULES[@]}"; do
+            modprobe "$m" 2>/dev/null || true
+        done
+        echo "当前未处于锁定状态"
+        exit 0
+    fi
+
+    # Release the charge cap while the interface is still present.
+    if bat="$(find_battery)"; then
+        if [[ -e "$bat/charge_type" ]]; then
+            if [[ "$(cat "$bat/charge_type" 2>/dev/null)" != "Standard" ]]; then
+                printf 'Standard\n' > "$bat/charge_type" ||
+                    fail "无法关闭充电上限：$bat/charge_type"
+                sleep 0.2
+            fi
+            [[ "$(cat "$bat/charge_type" 2>/dev/null)" == "Standard" ]] ||
+                fail "关闭充电上限失败，已中止解除锁定"
+        elif [[ -e "$bat/charge_control_end_threshold" ]]; then
+            printf '100\n' > "$bat/charge_control_end_threshold" ||
+                fail "无法关闭充电上限：$bat/charge_control_end_threshold"
+            sleep 0.2
+        fi
+    fi
+
+    # max-power is not understood by the stock driver; don't leave it behind.
+    local profile="/sys/class/platform-profile/platform-profile-0/profile"
+    if [[ -w "$profile" ]] && [[ "$(cat "$profile" 2>/dev/null)" == "max-power" ]]; then
+        printf 'balanced\n' > "$profile" || true
+    fi
+
+    unload_module "$module"
+
+    for m in "${STOCK_MODULES[@]}"; do
+        modprobe "$m" 2>/dev/null || fail "恢复原厂驱动 $m 失败"
+    done
+    clear_lock_state "$id"
+    echo "已解除锁定，原厂驱动已恢复；下次开机不再加载适配器"
+}
+
+boot_lock() {
+    [[ -f "$LOCK_FILE" ]] || {
+        echo "没有配置开机自动锁定"
+        return 0
+    }
+
+    local id
+    id="$(cat "$LOCK_FILE" 2>/dev/null || true)"
+    validate_adapter_id "$id" || fail "开机锁定配置无效：$LOCK_FILE"
+    lock_adapter "$id"
+}
+
+cmd="${1:-}"
+val="${2:-}"
+
+case "$cmd" in
+    set-charge-limit)
+        if [[ ! "$val" =~ ^(40|50|60|70|80|90|100)$ ]]; then
+            echo "Invalid charge limit: $val (allowed: 40,50,60,70,80,90,100)" >&2
+            exit 2
+        fi
+        bat="$(find_battery)" || fail "No battery found"
+        target="$bat/charge_control_end_threshold"
+        if [[ ! -w "$target" ]]; then
+            fail "Battery threshold sysfs not available: $target"
+        fi
+        printf '%s\n' "$val" > "$target"
+        ;;
+    set-charge-type)
+        case "${val:-}" in
+            Standard) ;;
+            "Long Life"|Long_Life) val="Long Life" ;;
+            *)
+                echo "Invalid charge type: ${val:-<empty>} (allowed: Standard, Long Life)" >&2
+                exit 2
+                ;;
+        esac
+        bat="$(find_battery)" || fail "No battery found"
+        target="$bat/charge_type"
+        if [[ ! -w "$target" ]]; then
+            fail "charge_type sysfs not available: $target"
+        fi
+        printf '%s\n' "$val" > "$target"
+        ;;
+    lock-adapter)
+        lock_adapter "$val"
+        ;;
+    unlock-adapter)
+        unlock_adapter "$val"
+        ;;
+    boot-lock)
+        boot_lock
+        ;;
+    install-adapter)
+        [[ -n "${val:-}" ]] || fail "缺少适配器包路径"
+        package_helper install "$val"
+        ;;
+    *)
+        echo "Usage: $0 {set-charge-limit <40..100>|set-charge-type <Standard|Long Life>|lock-adapter <id>|unlock-adapter <id>|boot-lock|install-adapter <archive>}" >&2
+        exit 2
+        ;;
+esac

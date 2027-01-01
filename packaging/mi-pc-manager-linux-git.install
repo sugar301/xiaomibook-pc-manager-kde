@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+post_install() {
+  systemctl daemon-reload
+  systemctl enable mi-pc-manager-lock.service
+}
+
+pre_remove() {
+  systemctl disable mi-pc-manager-lock.service
+}
+
+post_remove() {
+  systemctl daemon-reload
+}

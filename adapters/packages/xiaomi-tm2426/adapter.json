@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "xiaomi-tm2426",
+  "name": "Xiaomi XMCC（TM2426）",
+  "summary": "REDMI Book Pro 14 2026 的 XMCC/MIFS WMI 适配器：40–100% 七档充电阈值、SOH、PD 瓦数、原始性能码、麦克风静音灯与键盘背光状态。页面和功能开关全部由本适配器包提供。",
+  "vendor_tokens": ["XIAOMI"],
+  "dmi_tokens": ["TM2426", "REDMI Book Pro 14 2026"],
+  "capabilities": [
+    "charge-threshold",
+    "battery-soh",
+    "charger-wattage",
+    "charger-high-power",
+    "raw-perf",
+    "mic-led",
+    "kbd-backlight"
+  ],
+  "recommended": true,
+  "needs_kernel_control": true,
+  "driver_name": "xiaomi-xmcc-wmi",
+  "module_name": "xiaomi_xmcc_wmi",
+  "stock_modules": ["bitland_mifs_wmi", "redmi_wmi"],
+  "probe_paths": [
+    "/sys/class/power_supply/BAT*/charge_control_end_threshold",
+    "/sys/class/power_supply/BAT*/charge_types",
+    "/sys/bus/wmi/devices/B60BFB48-3E5B-49E4-A0E9-8CFFE1B3434B-4/battery_soh",
+    "/sys/bus/wmi/devices/B60BFB48-3E5B-49E4-A0E9-8CFFE1B3434B-4/charger_wattage"
+  ]
+}

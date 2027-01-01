@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/">
+        <file>src/qml/Main.qml</file>
+        <file>src/qml/QuickPanel.qml</file>
+        <file>src/qml/HyperIcon.qml</file>
+        <file>src/qml/HyperOrbLogo.qml</file>
+        <file>src/qml/HyperButton.qml</file>
+        <file>src/qml/HyperSwitch.qml</file>
+        <file>src/qml/OverviewPage.qml</file>
+        <file>src/qml/PerformancePage.qml</file>
+        <file>src/qml/BatteryPage.qml</file>
+        <file>src/qml/HardwarePage.qml</file>
+        <file>src/qml/AdaptersPage.qml</file>
+        <file>assets/mi-pc-manager.svg</file>
+        <file>assets/fonts/MaterialIconsOutlined-Regular.otf</file>
+    </qresource>
+</RCC>

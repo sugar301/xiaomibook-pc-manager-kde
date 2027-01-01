@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Original maintainer: MangoGong <https://github.com/MangoGong>
+# Maintainer: sugar301 <https://github.com/sugar301>
+
+pkgname=mi-pc-manager-linux-git
+pkgver=0.4.0.r0.g0000000
+pkgrel=1
+pkgdesc='Native Qt6 hardware and power control center for Xiaomi / RedmiBook laptops on Linux'
+arch=('x86_64')
+url='https://github.com/sugar301/xiaomibook-pc-manager-kde'
+license=('LicenseRef-MITNC-1.0' 'Apache-2.0')
+depends=(
+  'glibc'
+  'gcc-libs'
+  'qt6-base'
+  'qt6-declarative'
+  'layer-shell-qt'
+  'polkit'
+  'python3'
+  'kmod'
+  'procps-ng'
+  'systemd'
+)
+makedepends=(
+  'git'
+)
+optdepends=(
+  'power-profiles-daemon: native D-Bus performance profile switching'
+  'wireplumber: unprivileged microphone mute control via wpctl'
+  'libkscreen: display refresh rate switching on KDE Plasma via kscreen-doctor'
+  'kcalc: calculator shortcut on KDE Plasma'
+  'gnome-calculator: calculator shortcut on GNOME'
+  'kate: notepad shortcut on KDE Plasma'
+  'spectacle: screenshot shortcut on KDE Plasma'
+  'plasma-systemmonitor: task manager shortcut on KDE Plasma'
+  'localsend: cross-device file transfer shortcut'
+  'kdeconnect: phone/PC integration fallback for file transfer'
+  'noise-suppression-for-voice: optional PipeWire RNNoise microphone noise suppression'
+)
+provides=('mi-pc-manager-linux')
+conflicts=('mi-pc-manager-linux')
+source=("${pkgname}::git+https://github.com/sugar301/xiaomibook-pc-manager-kde.git")
+sha256sums=('SKIP')
+install=mi-pc-manager-linux-git.install
+
+pkgver() {
+  cd "${srcdir}/${pkgname}"
+  printf '0.4.0.r%s.g%s' \
+    "$(git rev-list --count HEAD)" \
+    "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  cd "${srcdir}/${pkgname}"
+  qmake6 mi-pc-manager.pro
+  make -j"$(nproc)"
+}
+
+package() {
+  cd "${srcdir}/${pkgname}"
+
+  install -Dm755 mi-pc-manager \
+    "${pkgdir}/usr/bin/mi-pc-manager"
+
+  install -Dm755 helper/mi-pc-manager-helper \
+    "${pkgdir}/usr/libexec/mi-pc-manager-helper"
+  install -Dm755 helper/mi-pc-manager-package \
+    "${pkgdir}/usr/libexec/mi-pc-manager-package"
+
+  install -Dm644 helper/io.github.mangogong.mipcmanager.policy \
+    "${pkgdir}/usr/share/polkit-1/actions/io.github.mangogong.mipcmanager.policy"
+
+  install -Dm644 packaging/mi-pc-manager-lock.service \
+    "${pkgdir}/usr/lib/systemd/system/mi-pc-manager-lock.service"
+  install -d -m 0755 \
+    "${pkgdir}/usr/lib/mi-pc-manager/adapters" \
+    "${pkgdir}/usr/lib/mi-pc-manager/modules" \
+    "${pkgdir}/var/lib/mi-pc-manager"
+
+  install -Dm644 assets/mi-pc-manager.svg \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/mi-pc-manager.svg"
+
+  install -Dm644 packaging/mi-pc-manager.desktop \
+    "${pkgdir}/usr/share/applications/mi-pc-manager.desktop"
+  sed -i \
+    's|/usr/local/bin/mi-pc-manager|/usr/bin/mi-pc-manager|g' \
+    "${pkgdir}/usr/share/applications/mi-pc-manager.desktop"
+
+  install -Dm644 packaging/mi-pc-manager-hub.desktop \
+    "${pkgdir}/usr/share/applications/mi-pc-manager-hub.desktop"
+  sed -i \
+    's|/usr/local/bin/mi-pc-manager|/usr/bin/mi-pc-manager|g' \
+    "${pkgdir}/usr/share/applications/mi-pc-manager-hub.desktop"
+
+  install -Dm755 packaging/bind-kde-hotkey.sh \
+    "${pkgdir}/usr/share/mi-pc-manager/bind-kde-hotkey.sh"
+
+  install -Dm644 LICENSE \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 NOTICE \
+    "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+}

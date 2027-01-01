@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=Mi PC Manager (Smart Hub)
+Name[zh_CN]=小米电脑管家（主窗口）
+Comment=Open Mi PC Manager main window via Fn+F8 (Smart Hub key)
+Comment[zh_CN]=通过 Fn+F8（Smart Hub 键）打开小米电脑管家主窗口
+Exec=/usr/local/bin/mi-pc-manager
+Icon=mi-pc-manager
+Terminal=false
+Type=Application
+NoDisplay=true
+StartupWMClass=mi-pc-manager
+StartupNotify=false
+X-KDE-Shortcuts=Launch (2)

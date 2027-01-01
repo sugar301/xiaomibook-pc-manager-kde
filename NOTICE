@@ -1,0 +1,23 @@
+XiaomiBook PC Manager KDE
+=========================
+
+This repository is a derivative of Mi PC Manager for Linux:
+
+  https://github.com/MangoGong/mi-pc-manager-linux
+  Copyright (c) 2026 MangoGong
+  Licensed under the MIT + NO CLAUDE License (MITNC-1.0), see LICENSE.
+
+Modifications, adapter-package support and additional packaging:
+  Copyright (c) 2026 sugar301
+  Licensed under the same MITNC-1.0 terms.
+
+Kernel driver sources under adapters/drivers/ and their compiled modules:
+  GPL-2.0-or-later, see the COPYING files in those directories.
+  Based on MangoGong's xiaomi-xmcc-wmi and the Linux kernel
+  bitland-mifs-wmi ecosystem. They are separate kernel modules and are
+  not part of the MITNC userspace application.
+
+Bundled icon font assets/fonts/MaterialIconsOutlined-Regular.otf:
+  Google Material Design Icons, Apache-2.0.
+
+This is an unofficial community project and is not affiliated with Xiaomi.

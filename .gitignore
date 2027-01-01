@@ -1,0 +1,26 @@
+# Qt/qmake build products
+build/
+/Makefile
+.qmake.stash
+*.o
+moc_*
+*.moc
+moc_predefs.h
+qrc_*
+mi-pc-manager
+*.user
+.DS_Store
+
+# Python helper cache
+__pycache__/
+*.pyc
+
+# RPM/adapter build output (adapters/release is intentionally tracked)
+dist/
+adapters/drivers/*/*.ko
+adapters/drivers/*/*.mod
+adapters/drivers/*/*.mod.c
+adapters/drivers/*/.*.cmd
+adapters/drivers/*/modules.order
+adapters/drivers/*/Module.symvers
+adapters/drivers/*/..module-common.o.cmd

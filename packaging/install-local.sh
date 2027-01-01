@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#
+# Install the root-owned pieces used by the on-demand kernel control flow:
+#   - privileged helper (pkexec)
+#   - helpers for installing adapter packages
+#   - polkit policy
+#   - mi-pc-manager-lock.service (boot-time restore of a saved lock)
+#   - empty adapter/module directories
+#
+# Hardware adapters are NOT built into this software and are NOT installed
+# by default. Pass adapter .tar.gz packages as arguments to install them, or
+# import them from the application. Nothing is loaded into the kernel here.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+HELPER_PATH="/usr/libexec/mi-pc-manager-helper"
+PACKAGE_HELPER_PATH="/usr/libexec/mi-pc-manager-package"
+ADAPTER_DIR="/usr/lib/mi-pc-manager/adapters"
+MODULE_DIR="/usr/lib/mi-pc-manager/modules"
+
+if [[ "${EUID}" -ne 0 ]]; then
+    echo "请用 sudo 运行：sudo bash packaging/install-local.sh [适配器包.tar.gz ...]" >&2
+    exit 1
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "缺少 python3（适配器包导入和开机加载需要）" >&2
+    exit 1
+fi
+
+if ! command -v modinfo >/dev/null 2>&1; then
+    echo "缺少 modinfo（请安装 kmod）" >&2
+    exit 1
+fi
+
+for package in "$@"; do
+    if [[ ! -f "$package" ]]; then
+        echo "找不到适配器包：$package" >&2
+        exit 1
+    fi
+done
+
+install -d -m 0755 -o root -g root /usr/libexec
+install -m 0755 -o root -g root "$REPO_DIR/helper/mi-pc-manager-helper" \
+    "$HELPER_PATH"
+install -m 0755 -o root -g root "$REPO_DIR/helper/mi-pc-manager-package" \
+    "$PACKAGE_HELPER_PATH"
+
+install -d -m 0755 -o root -g root "$ADAPTER_DIR" "$MODULE_DIR"
+install -d -m 0755 -o root -g root /var/lib/mi-pc-manager
+
+install -d -m 0755 -o root -g root /usr/share/polkit-1/actions
+install -m 0644 -o root -g root \
+    "$REPO_DIR/helper/io.github.mangogong.mipcmanager.policy" \
+    /usr/share/polkit-1/actions/io.github.mangogong.mipcmanager.policy
+
+install -m 0644 -o root -g root \
+    "$REPO_DIR/packaging/mi-pc-manager-lock.service" \
+    /etc/systemd/system/mi-pc-manager-lock.service
+
+# Migrate the earlier local-install layout. The app prefers /usr/libexec;
+# leaving the old helper around only risks confusion.
+rm -f /usr/local/libexec/mi-pc-manager-helper
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload || true
+    if ! systemctl enable mi-pc-manager-lock.service >/dev/null 2>&1; then
+        echo "警告：未能启用 mi-pc-manager-lock.service（重启后加载锁定驱动可能不可用）" >&2
+    fi
+fi
+
+for package in "$@"; do
+    absolute="$(readlink -f -- "$package")"
+    "$HELPER_PATH" install-adapter "$absolute"
+done
+
+echo "已安装："
+echo "  $HELPER_PATH"
+echo "  $PACKAGE_HELPER_PATH"
+echo "  /usr/share/polkit-1/actions/io.github.mangogong.mipcmanager.policy"
+echo "  /etc/systemd/system/mi-pc-manager-lock.service（已启用）"
+echo "  $ADAPTER_DIR（适配器包）"
+echo "  $MODULE_DIR（适配器驱动）"
+echo
+echo "没有自动加载任何内核模块。请启动应用，在「适配」页导入适配器包并点击“开启锁定”。"
+echo "开启后状态会保存到 /var/lib/mi-pc-manager/locked-adapter，"
+echo "重启时由 systemd 校验并加载已锁定的驱动；重启不会解除锁定。应用不需要开机自启，只有解除锁定才会恢复原厂驱动。"

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Mi PC Manager
+Name[zh_CN]=小米电脑管家
+Comment=Hardware & Power Control Center for Xiaomi / RedmiBook on Linux
+Comment[zh_CN]=Linux 平台小米/红米笔记本硬件与电源控制中心
+Exec=/usr/local/bin/mi-pc-manager --toggle
+Icon=mi-pc-manager
+Terminal=false
+Type=Application
+Categories=System;Settings;HardwareSettings;Qt;
+Keywords=xiaomi;redmibook;battery;performance;power;
+StartupWMClass=mi-pc-manager
+StartupNotify=false
+X-KDE-Shortcuts=Launch (1)

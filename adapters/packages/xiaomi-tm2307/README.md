@@ -1,0 +1,55 @@
+# Xiaomi MIFS（TM2307）适配器包
+
+面向 **XIAOMI / Redmi Book Pro 14 2024，主板 TM2307** 的适配器包。应用本体不包含
+这个机型的适配器定义；能力、页面、功能开关和驱动都由适配器包提供。
+
+## 内容
+
+| 文件 | 说明 |
+|---|---|
+| `adapter.json` | 适配器 ID、DMI 匹配、能力、驱动模块名、原厂驱动和探测接口 |
+| `page.qml` | 适配器页面：状态、SOH、供电、充电保护、性能模式、麦克风与键盘背光 |
+| `driver/xiaomi-mifs-wmi.ko` | 内核模块，模块名 `xiaomi_mifs_wmi`，驱动名 `xiaomi-mifs-wmi` |
+
+内核模块由 `adapters/build-packages.sh` 按打包时的内核编译。`vermagic` 与目标内核不一致时
+helper 会拒绝加载。Secure Boot 开启时还需要给模块签名；当前模块未签名。
+
+## 安装与锁定
+
+在应用「适配」页使用 **导入适配器包** 选择本压缩包，或执行：
+
+```bash
+sudo /usr/libexec/mi-pc-manager-helper install-adapter \
+  "/path/to/xiaomi-tm2307-adapter-1.0.0.tar.gz"
+```
+
+导入后模块只是安装到 root 所有的固定位置，**不会加载**。再在「适配」页点击
+**开启锁定**，helper 会先卸载 `bitland_mifs_wmi` 和 `redmi_wmi`，再加载本模块并等待
+`charge_types`、`battery_soh` 等接口出现。
+
+锁定后：
+
+- 适配器 ID 写入 `/var/lib/mi-pc-manager/locked-adapter`；
+- 应用退出后模块继续保留；
+- 重启电脑不会解除锁定，也不会恢复原厂驱动；开机时由
+  `mi-pc-manager-lock.service` 校验并加载本模块，**不需要应用开机自启**；
+- 只有点击“解除锁定”才会卸载本模块、恢复 `bitland_mifs_wmi` / `redmi_wmi` 并删除
+  锁定状态；之后开机不再加载本适配器。
+
+状态文件在开机时若校验失败，helper 会回滚原厂驱动；可以用
+`journalctl -u mi-pc-manager-lock.service` 查看。
+
+## 页面提供的控制
+
+- 80% / 100% 充电保护（`charge_types`，TM2307 没有 40–90% 中间档）；
+- 标准性能模式切换（通过 PowerProfiles）；
+- 麦克风静音（PipeWire，硬件 `xiaomi::micmute` LED 自动联动）；
+- SOH、供电状态、原始性能码和 Fn+F10 键盘背光的只读显示。
+
+## 许可
+
+- `adapter.json`、`page.qml` 和本说明：`LicenseRef-MITNC-1.0`；
+- `driver/xiaomi-mifs-wmi.ko`：GPL-2.0-or-later（独立内核模块）。
+
+驱动源码与 GPL-2.0-or-later 许可证位于仓库的
+[`adapters/drivers/xiaomi-mifs-wmi/`](https://github.com/sugar301/xiaomibook-pc-manager-kde/tree/main/adapters/drivers/xiaomi-mifs-wmi)。

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+[Unit]
+Description=Load the locked Mi PC Manager kernel adapter at boot
+After=local-fs.target systemd-modules-load.service systemd-udevd.service
+Before=display-manager.service tuned.service tuned-ppd.service power-profiles-daemon.service upower.service
+ConditionPathExists=/var/lib/mi-pc-manager/locked-adapter
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/mi-pc-manager-helper boot-lock
+TimeoutStartSec=30
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

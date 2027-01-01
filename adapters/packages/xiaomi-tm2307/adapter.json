@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "xiaomi-tm2307",
+  "name": "Xiaomi MIFS（TM2307）",
+  "summary": "Redmi Book Pro 14 2024 的 MIFS WMI 适配器：80% / 100% 充电保护、SOH、适配器高功率指示、原始性能码、麦克风静音灯与键盘背光状态。页面和功能开关全部由本适配器包提供。",
+  "vendor_tokens": ["XIAOMI"],
+  "dmi_tokens": ["TM2307"],
+  "capabilities": [
+    "charge-types",
+    "battery-soh",
+    "charger-high-power",
+    "raw-perf",
+    "mic-led",
+    "kbd-backlight",
+    "max-power"
+  ],
+  "recommended": true,
+  "needs_kernel_control": true,
+  "driver_name": "xiaomi-mifs-wmi",
+  "module_name": "xiaomi_mifs_wmi",
+  "stock_modules": ["bitland_mifs_wmi", "redmi_wmi"],
+  "probe_paths": [
+    "/sys/class/power_supply/BAT*/charge_types",
+    "/sys/class/power_supply/BAT*/charge_type",
+    "/sys/bus/wmi/devices/B60BFB48-3E5B-49E4-A0E9-8CFFE1B3434B-4/battery_soh",
+    "/sys/bus/wmi/devices/B60BFB48-3E5B-49E4-A0E9-8CFFE1B3434B-4/performance_mode_raw"
+  ]
+}
