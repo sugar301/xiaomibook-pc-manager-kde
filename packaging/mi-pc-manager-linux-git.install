@@ -1,13 +1,31 @@
 # SPDX-License-Identifier: LicenseRef-MITNC-1.0
+_reconcile_service() {
+  systemctl disable --now mi-pc-manager-lock.service 2>/dev/null || true
+  rm -f /etc/systemd/system/mi-pc-manager-lock.service
+  rm -f /etc/systemd/system/multi-user.target.wants/mi-pc-manager-lock.service
+  if [ -f /var/lib/mi-pc-manager/locked-adapter ] && [ -f /usr/lib/mi-pc-manager/mi-pc-manager-lock.service ]; then
+    install -Dm644 /usr/lib/mi-pc-manager/mi-pc-manager-lock.service /etc/systemd/system/mi-pc-manager-lock.service
+  fi
+  systemctl daemon-reload 2>/dev/null || true
+  if [ -f /var/lib/mi-pc-manager/locked-adapter ] && [ -f /etc/systemd/system/mi-pc-manager-lock.service ]; then
+    systemctl enable mi-pc-manager-lock.service 2>/dev/null || true
+  fi
+}
+
 post_install() {
-  systemctl daemon-reload
-  systemctl enable mi-pc-manager-lock.service
+  _reconcile_service
+}
+
+post_upgrade() {
+  _reconcile_service
 }
 
 pre_remove() {
-  systemctl disable mi-pc-manager-lock.service
+  systemctl disable --now mi-pc-manager-lock.service 2>/dev/null || true
+  rm -f /etc/systemd/system/mi-pc-manager-lock.service
+  rm -f /etc/systemd/system/multi-user.target.wants/mi-pc-manager-lock.service
 }
 
 post_remove() {
-  systemctl daemon-reload
+  systemctl daemon-reload 2>/dev/null || true
 }

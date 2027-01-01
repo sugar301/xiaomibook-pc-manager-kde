@@ -88,9 +88,11 @@ sudo /usr/libexec/mi-pc-manager-helper install-adapter \
 导入只把页面和模块安装到 root 所有的固定目录，**不会加载内核模块**。之后在「适配」页
 点击“开启锁定”才会加载。
 
-- 重启电脑不会解除锁定，也不会恢复原厂驱动；`mi-pc-manager-lock.service` 会在开机时
-  重新校验并加载驱动，应用不需要开机自启；
-- 只有点击“解除锁定”才会卸载适配器、恢复原厂驱动并删除锁定状态；
+- 重启电脑不会解除锁定，也不会恢复原厂驱动；锁定期间
+  `mi-pc-manager-lock.service` 会在开机时重新校验并加载驱动，应用不需要开机自启；
+- 只有点击“解除锁定”才会卸载适配器、恢复原厂驱动并删除锁定状态。解锁成功时 helper
+  还会停用并删除 `/etc/systemd/system/mi-pc-manager-lock.service`，未锁定时系统中
+  不存在这个开机服务；
 - 模块通过 `insmod` 从固定路径加载，解除时必须用 `rmmod`。它不在当前内核的
   `modules.dep` 中，`modprobe -r` 找不到它。
 

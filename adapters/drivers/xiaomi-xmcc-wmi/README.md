@@ -78,11 +78,12 @@ bash adapters/build-packages.sh --rebuild-drivers
 
 锁定后：
 
-- 重启电脑不会解除锁定，也不会恢复原厂驱动；开机时由
-  `mi-pc-manager-lock.service` 校验并加载本模块，**不需要应用开机自启**；
+- 重启电脑不会解除锁定，也不会恢复原厂驱动；锁定时 helper 会安装并启用
+  `mi-pc-manager-lock.service`，开机时由它校验并加载本模块，**不需要应用开机自启**；
 - 应用退出后模块继续保留；
 - 只有点击“解除锁定”（或执行 helper 的 `unlock-adapter xiaomi-tm2426`）才会用
-  `rmmod` 卸载本模块、恢复 `bitland_mifs_wmi` / `redmi_wmi` 并删除锁定状态。
+  `rmmod` 卸载本模块、恢复 `bitland_mifs_wmi` / `redmi_wmi` 并删除锁定状态；
+  解锁还会停用并移除开机服务。
 
 `rmmod` 是必要的：本模块由 `insmod` 直接从固定路径加载，不在当前内核的
 `modules.dep` 中，因此 `modprobe -r xiaomi_xmcc_wmi` 找不到它。

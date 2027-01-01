@@ -17,6 +17,10 @@ ADAPTERS_DIR="/usr/lib/mi-pc-manager/adapters"
 MODULE_DIR="/usr/lib/mi-pc-manager/modules"
 STATE_DIR="/var/lib/mi-pc-manager"
 LOCK_FILE="$STATE_DIR/locked-adapter"
+SERVICE_NAME="mi-pc-manager-lock.service"
+SERVICE_TEMPLATE="/usr/lib/mi-pc-manager/$SERVICE_NAME"
+SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME"
+BOOT_LOCK=0
 
 find_battery() {
     for b in /sys/class/power_supply/BAT*; do
@@ -49,17 +53,23 @@ package_field() {
 
 ensure_state_dir() {
     if [[ ! -d "$STATE_DIR" ]]; then
-        install -d -m 0755 -o root -g root "$STATE_DIR"
+        install -d -m 0755 -o 0 -g 0 "$STATE_DIR"
     fi
 }
 
 save_lock_state() {
     local id="$1"
-    ensure_state_dir
-    printf '%s\n' "$id" > "$LOCK_FILE.new"
-    chown root:root "$LOCK_FILE.new"
-    chmod 0644 "$LOCK_FILE.new"
-    mv -f "$LOCK_FILE.new" "$LOCK_FILE"
+    ensure_state_dir || return 1
+    if ! printf '%s\n' "$id" > "$LOCK_FILE.new"; then
+        rm -f -- "$LOCK_FILE.new"
+        return 1
+    fi
+    if ! chown 0:0 "$LOCK_FILE.new" ||
+       ! chmod 0644 "$LOCK_FILE.new" ||
+       ! mv -f "$LOCK_FILE.new" "$LOCK_FILE"; then
+        rm -f -- "$LOCK_FILE.new"
+        return 1
+    fi
 }
 
 clear_lock_state() {
@@ -67,6 +77,58 @@ clear_lock_state() {
     if [[ -f "$LOCK_FILE" ]] &&
        [[ "$(cat "$LOCK_FILE" 2>/dev/null || true)" == "$id" ]]; then
         rm -f "$LOCK_FILE"
+    fi
+}
+
+systemctl_available() {
+    command -v systemctl >/dev/null 2>&1
+}
+
+# The package only ships the unit as a template under /usr/lib/mi-pc-manager.
+# While an adapter is locked, the helper installs and enables it; unlocking
+# removes it again so systemd has no boot-time check when nothing is locked.
+install_boot_service() {
+    if [[ ! -f "$SERVICE_TEMPLATE" ]]; then
+        echo "错误：缺少开机服务模板：$SERVICE_TEMPLATE" >&2
+        return 1
+    fi
+    if ! systemctl_available; then
+        echo "错误：缺少 systemctl（需要 systemd）" >&2
+        return 1
+    fi
+
+    if ! install -d -m 0755 -o 0 -g 0 /etc/systemd/system ||
+       ! rm -f -- "$SERVICE_FILE" ||
+       ! install -m 0644 -o 0 -g 0 "$SERVICE_TEMPLATE" "$SERVICE_FILE"; then
+        rm -f -- "$SERVICE_FILE"
+        echo "错误：无法安装开机服务文件 $SERVICE_FILE" >&2
+        return 1
+    fi
+
+    if ! systemctl daemon-reload >/dev/null 2>&1; then
+        rm -f -- "$SERVICE_FILE"
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        echo "错误：systemd daemon-reload 失败" >&2
+        return 1
+    fi
+    if ! systemctl enable "$SERVICE_NAME" >/dev/null 2>&1; then
+        rm -f -- "$SERVICE_FILE"
+        rm -f -- "/etc/systemd/system/multi-user.target.wants/$SERVICE_NAME"
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        echo "错误：无法启用开机服务 $SERVICE_NAME" >&2
+        return 1
+    fi
+    return 0
+}
+
+remove_boot_service() {
+    if systemctl_available; then
+        systemctl disable --now "$SERVICE_NAME" >/dev/null 2>&1 || true
+    fi
+    rm -f -- "$SERVICE_FILE"
+    rm -f -- "/etc/systemd/system/multi-user.target.wants/$SERVICE_NAME"
+    if systemctl_available; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
     fi
 }
 
@@ -249,6 +311,9 @@ lock_adapter() {
 
     if is_loaded "$module"; then
         if all_probes_present; then
+            if [[ "$BOOT_LOCK" -ne 1 ]] && ! install_boot_service; then
+                fail "无法安装开机锁定服务"
+            fi
             save_lock_state "$id"
             echo "适配器已处于锁定状态，无需重复操作"
             return 0
@@ -291,8 +356,21 @@ lock_adapter() {
         fail "模块已加载但适配器接口未出现，已回滚到原厂驱动；请用 dmesg 查看原因"
     fi
 
-    save_lock_state "$id"
-    echo "已开启内核控制：$id（重启后仍加载，直到手动解除）"
+    if [[ "$BOOT_LOCK" -ne 1 ]]; then
+        if ! install_boot_service; then
+            rollback_stock "$module" "${stock_loaded[@]}"
+            fail "无法安装开机锁定服务，已回滚到原厂驱动"
+        fi
+    fi
+
+    if ! save_lock_state "$id"; then
+        if [[ "$BOOT_LOCK" -ne 1 ]]; then
+            remove_boot_service
+        fi
+        rollback_stock "$module" "${stock_loaded[@]}"
+        fail "无法保存锁定状态，已回滚到原厂驱动"
+    fi
+    echo "已开启内核控制：$id（已注册开机服务；重启后仍加载，直到手动解除）"
 }
 
 unlock_adapter() {
@@ -317,7 +395,8 @@ unlock_adapter() {
         for m in "${STOCK_MODULES[@]}"; do
             modprobe "$m" 2>/dev/null || true
         done
-        echo "当前未处于锁定状态"
+        remove_boot_service
+        echo "当前未处于锁定状态；已清理开机服务"
         exit 0
     fi
 
@@ -350,18 +429,20 @@ unlock_adapter() {
         modprobe "$m" 2>/dev/null || fail "恢复原厂驱动 $m 失败"
     done
     clear_lock_state "$id"
-    echo "已解除锁定，原厂驱动已恢复；下次开机不再加载适配器"
+    remove_boot_service
+    echo "已解除锁定，原厂驱动已恢复；开机服务已移除，下次开机不再加载适配器"
 }
 
 boot_lock() {
     [[ -f "$LOCK_FILE" ]] || {
-        echo "没有配置开机自动锁定"
+        echo "没有锁定状态，跳过开机加载"
         return 0
     }
 
     local id
     id="$(cat "$LOCK_FILE" 2>/dev/null || true)"
     validate_adapter_id "$id" || fail "开机锁定配置无效：$LOCK_FILE"
+    BOOT_LOCK=1
     lock_adapter "$id"
 }
 

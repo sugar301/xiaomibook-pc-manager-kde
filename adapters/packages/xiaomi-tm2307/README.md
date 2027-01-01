@@ -31,10 +31,10 @@ sudo /usr/libexec/mi-pc-manager-helper install-adapter \
 
 - 适配器 ID 写入 `/var/lib/mi-pc-manager/locked-adapter`；
 - 应用退出后模块继续保留；
-- 重启电脑不会解除锁定，也不会恢复原厂驱动；开机时由
-  `mi-pc-manager-lock.service` 校验并加载本模块，**不需要应用开机自启**；
+- 重启电脑不会解除锁定，也不会恢复原厂驱动；锁定时 helper 会安装并启用
+  `mi-pc-manager-lock.service`，开机时由它校验并加载本模块，**不需要应用开机自启**；
 - 只有点击“解除锁定”才会卸载本模块、恢复 `bitland_mifs_wmi` / `redmi_wmi` 并删除
-  锁定状态；之后开机不再加载本适配器。
+  锁定状态；解锁还会停用并移除开机服务，之后开机不再加载本适配器。
 
 状态文件在开机时若校验失败，helper 会回滚原厂驱动；可以用
 `journalctl -u mi-pc-manager-lock.service` 查看。

@@ -27,10 +27,11 @@ kscreen 集成和桌面工具入口，并在此基础上增加了**可导入的�
 | 设备识别 | 代码内固定 | 适配器清单声明 DMI、能力、驱动模块名、原厂模块和探测路径 |
 | 内核驱动 | 外部驱动，手动处理 | helper 校验 DMI、模块名、root 所有权、目录链、`vermagic` 和 Secure Boot 签名后按需加载 |
 | 驱动加载失败 | 取决于手动操作 | 自动卸载新模块并回滚原厂驱动 |
-| 重启行为 | 未提供锁定状态恢复 | root 所有的锁定文件 + systemd 服务，重启后仍加载适配器驱动 |
+| 重启行为 | 未提供锁定状态恢复 | 锁定时才安装并启用 systemd 服务，重启后仍加载适配器驱动；解锁后移除服务 |
 | 解除锁定 | 没有统一流程 | 先恢复充电上限，再用 `rmmod` 卸载适配器，最后恢复原厂驱动并停止下次开机加载 |
 | 分发方式 | Arch `PKGBUILD` | Fedora RPM（应用本体）、Arch `PKGBUILD`、本地安装脚本和独立适配器压缩包 |
 | 适配硬件 | 侧重 TM2426 / 7 档充电 | TM2307 与 TM2426 各自独立适配；TM2307 按固件实际能力裁剪为 80% / 100% |
+| 外部工具启动 | 由应用直接拉起 | 通过独立 systemd user unit 启动，不把系统监视器等进程留在应用的 `app-*` cgroup |
 | 界面修复 | — | 适配器页、左侧窗口圆角、概览页麦克风切换和重启提示澄清 |
 
 保留了参考项目已有的：
@@ -64,9 +65,11 @@ kscreen 集成和桌面工具入口，并在此基础上增加了**可导入的�
   `/usr/lib/mi-pc-manager/adapters/<id>/` 和 `/usr/lib/mi-pc-manager/modules/<id>.ko`。
 - **按需内核控制**：应用启动时不加载任何内核模块；只有点击“开启锁定”才加载驱动。
   加载失败自动回滚原厂 `bitland_mifs_wmi` / `redmi_wmi`。
-- **跨重启锁定**：锁定写入 `/var/lib/mi-pc-manager/locked-adapter`，已启用的
-  `mi-pc-manager-lock.service` 在开机时校验并加载驱动。**重启电脑不会解除锁定，也不会
-  恢复原厂驱动；只有点击“解除锁定”才会恢复原厂驱动。**应用不需要开机自启。
+- **跨重启锁定（按需开机服务）**：锁定写入 `/var/lib/mi-pc-manager/locked-adapter`。
+  只有锁定时，helper 才把 `mi-pc-manager-lock.service` 安装到
+  `/etc/systemd/system` 并启用；重启时由它校验并加载驱动。
+  **重启电脑不会解除锁定，也不会恢复原厂驱动；只有点击“解除锁定”才会恢复原厂驱动，
+  并禁用、删除该服务。**应用不需要开机自启。
 - **解除锁定**：恢复充电上限，用 `rmmod` 卸载通过 `insmod` 加载的适配器，再恢复原厂
   驱动并删除锁定状态。
 - **机型专属页面**：适配器的页面、能力展示和功能开关全部在包的 `page.qml` 中；
@@ -91,7 +94,7 @@ bash adapters/build-packages.sh --rebuild-drivers
 qmake6 mi-pc-manager.pro
 make -j"$(nproc)"
 
-# 安装 helper、Polkit 策略、systemd 服务和 root 目录（不会加载模块）
+# 安装 helper、Polkit 策略、systemd 服务模板和 root 目录（不会加载模块）
 sudo bash packaging/install-local.sh
 
 ./mi-pc-manager
@@ -111,10 +114,10 @@ adapters/release/xiaomi-tm2307-adapter-1.0.0.tar.gz
 sudo dnf install rpm-build rpmdevtools \
     qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel
 bash packaging/rpm/build-rpm.sh
-sudo dnf install ./dist/mi-pc-manager-0.4.0-3.fc45.x86_64.rpm
+sudo dnf install ./dist/mi-pc-manager-0.4.0-4.fc45.x86_64.rpm
 ```
 
-RPM **只包含应用本体、helper、Polkit 策略和 systemd 服务，不包含适配器或内核模块**。
+RPM **只包含应用本体、helper、Polkit 策略和 systemd 服务模板，不包含适配器或内核模块**。
 安装后从「适配」页导入 `adapters/release/*.tar.gz` 即可。
 
 ### Arch Linux
@@ -158,7 +161,9 @@ xiaomi-tm2307-adapter-1.0.0.tar.gz
 
 ## 锁定、重启与解除
 
-1. 点击 **开启锁定** 并由 `pkexec` 授权后，helper 加载驱动并写入锁定文件。
+1. 点击 **开启锁定** 并由 `pkexec` 授权后，helper 加载驱动、写入锁定文件，然后才把
+   `/usr/lib/mi-pc-manager/mi-pc-manager-lock.service` 安装到
+   `/etc/systemd/system` 并启用。
 2. **重启电脑不会解除锁定**；systemd 会读取锁定文件、重新校验并加载该驱动，不需要在
    重启后先打开应用，也不需要把应用设为开机自启。
 3. 只有点击 **解除锁定**，或执行：
@@ -167,8 +172,9 @@ xiaomi-tm2307-adapter-1.0.0.tar.gz
    sudo /usr/libexec/mi-pc-manager-helper unlock-adapter xiaomi-tm2307
    ```
 
-   才会卸载适配器驱动、恢复 `bitland_mifs_wmi` / `redmi_wmi` 并删除锁定文件。
-   之后开机不会再加载适配器。
+   才会卸载适配器驱动、恢复 `bitland_mifs_wmi` / `redmi_wmi`、删除锁定文件，并停用和
+   删除 `/etc/systemd/system/mi-pc-manager-lock.service`。解锁后系统中不再有这个
+   开机服务，之后开机也不会再检查或加载适配器。
 
 > 适配器模块是通过 `insmod` 从固定路径加载的，不在当前内核的 `modules.dep` 中。
 > 因此解除锁定必须优先用 `rmmod`；仅执行 `modprobe -r xiaomi_mifs_wmi` 会报
@@ -214,6 +220,9 @@ MIPC_DEV_ADAPTER_DIR="$PWD/adapters/packages" \
 - 驱动目前未签名。Secure Boot 开启时 helper 会拒绝加载未签名模块，需要先给模块签名。
 - 为兼容已安装版本和上游配置，程序名、桌面文件以及 D-Bus / Polkit 标识仍沿用
   `mi-pc-manager` 和 `io.github.mangogong.*`；它们不影响本项目独立演进。
+- 从应用里启动的系统监视器、计算器、记事本、截屏等桌面工具使用独立的 systemd user
+  unit，不再继承 KDE 的 `app-mi-pc-manager@...service` cgroup；关闭应用后，`app-*`
+  单元不会被这些工具拖住。
 - 本项目是非官方社区项目，与小米公司没有隶属关系。
 
 ## 参与

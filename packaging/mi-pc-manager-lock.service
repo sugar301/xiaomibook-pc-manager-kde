@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# This file is shipped as a template in /usr/lib/mi-pc-manager. The helper
+# installs it into /etc/systemd/system and enables it only while an adapter
+# is locked; unlocking disables and removes it again.
 [Unit]
 Description=Load the locked Mi PC Manager kernel adapter at boot
 After=local-fs.target systemd-modules-load.service systemd-udevd.service

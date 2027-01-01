@@ -49,11 +49,19 @@ This repository is a derivative of
   `/lib/modules/$(uname -r)/modules.dep`. Unload them with `rmmod` (with `modprobe -r`
   only as a fallback); `modprobe -r` alone fails with "Module not found" and leaves the
   adapter locked.
-- **Persistent lock**: an explicit lock writes the adapter id to
-  `/var/lib/mi-pc-manager/locked-adapter`. The enabled `mi-pc-manager-lock.service` runs
-  `mi-pc-manager-helper boot-lock` at boot and loads the adapter. Reboot does not unlock
-  and does not restore stock drivers. Only explicit unlock removes the state. The GUI must
-  not inject drivers at startup.
+- **Persistent lock and service lifecycle**: an explicit lock writes the adapter id to
+  `/var/lib/mi-pc-manager/locked-adapter` and then installs/enables
+  `/etc/systemd/system/mi-pc-manager-lock.service` from the package template at
+  `/usr/lib/mi-pc-manager/mi-pc-manager-lock.service`. The service runs
+  `mi-pc-manager-helper boot-lock` at boot. Reboot does not unlock and does not restore
+  stock drivers. Explicit unlock removes the state, disables the service, and removes the
+  unit file from `/etc/systemd/system`; no boot check may remain while unlocked. The GUI
+  must not inject drivers at startup. If service setup fails during locking, roll back the
+  adapter and stock modules.
+- **External desktop tools**: long-lived helper apps (system monitor, calculator, editor,
+  screenshot, etc.) must be launched through a separate `systemd-run --user` transient
+  unit, never as direct children of the GUI. A direct child inherits the KDE
+  `app-mi-pc-manager@...service` cgroup and keeps that app unit alive after the GUI exits.
 - **Optional driver sysfs** (read-only degradation when missing):
   - `/sys/class/power_supply/BAT*/charge_control_end_threshold` & `charge_types`
   - `/sys/class/leds/xiaomi::micmute/brightness`

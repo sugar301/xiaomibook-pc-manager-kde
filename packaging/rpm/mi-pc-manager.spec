@@ -3,7 +3,7 @@
 
 Name:           mi-pc-manager
 Version:        0.4.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Native Qt6 hardware and power control center for Xiaomi / RedmiBook
 License:        LicenseRef-MITNC-1.0 AND Apache-2.0
 URL:            https://github.com/sugar301/xiaomibook-pc-manager-kde
@@ -38,8 +38,9 @@ Mi PC Manager for Linux is a lightweight Qt6/QML hardware and power control
 center for Xiaomi and RedmiBook laptops on KDE Plasma / Wayland.
 
 This package contains the generic application, its narrow privileged helper,
-the Polkit policy and the boot-time lock restore service. Hardware adapters
-(including their QML pages and kernel drivers) are deliberately NOT bundled:
+the Polkit policy and the boot-load service template. The service is installed
+only while an adapter is locked. Hardware adapters (including their QML pages
+and kernel drivers) are deliberately NOT bundled:
 they are distributed as separate adapter archives and imported from the
 application's Adapter page. The application starts without loading any kernel
 module.
@@ -63,7 +64,7 @@ install -Dpm0644 helper/io.github.mangogong.mipcmanager.policy \
     %{buildroot}%{_datadir}/polkit-1/actions/io.github.mangogong.mipcmanager.policy
 
 install -Dpm0644 packaging/mi-pc-manager-lock.service \
-    %{buildroot}%{_prefix}/lib/systemd/system/mi-pc-manager-lock.service
+    %{buildroot}%{_prefix}/lib/mi-pc-manager/mi-pc-manager-lock.service
 
 install -d -m 0755 \
     %{buildroot}%{_prefix}/lib/mi-pc-manager/adapters \
@@ -86,13 +87,30 @@ install -Dpm0755 packaging/bind-kde-hotkey.sh \
 
 %post
 if [ -x /usr/bin/systemctl ]; then
+    # Migrate older packages that installed and enabled a persistent vendor
+    # unit. The helper now installs the service from the template only while
+    # an adapter is locked, and removes it again on unlock.
+    /usr/bin/systemctl disable --now mi-pc-manager-lock.service >/dev/null 2>&1 || :
+    rm -f /etc/systemd/system/mi-pc-manager-lock.service
+    rm -f /etc/systemd/system/multi-user.target.wants/mi-pc-manager-lock.service
+    if [ -f /var/lib/mi-pc-manager/locked-adapter ]; then
+        install -d -m 0755 /etc/systemd/system
+        install -m 0644 /usr/lib/mi-pc-manager/mi-pc-manager-lock.service \
+            /etc/systemd/system/mi-pc-manager-lock.service
+    fi
     /usr/bin/systemctl daemon-reload >/dev/null 2>&1 || :
-    /usr/bin/systemctl enable mi-pc-manager-lock.service >/dev/null 2>&1 || :
+    if [ -f /var/lib/mi-pc-manager/locked-adapter ]; then
+        /usr/bin/systemctl enable mi-pc-manager-lock.service >/dev/null 2>&1 || :
+    fi
 fi
 
 %preun
-if [ "$1" -eq 0 ] && [ -x /usr/bin/systemctl ]; then
-    /usr/bin/systemctl disable mi-pc-manager-lock.service >/dev/null 2>&1 || :
+if [ "$1" -eq 0 ]; then
+    if [ -x /usr/bin/systemctl ]; then
+        /usr/bin/systemctl disable --now mi-pc-manager-lock.service >/dev/null 2>&1 || :
+    fi
+    rm -f /etc/systemd/system/mi-pc-manager-lock.service
+    rm -f /etc/systemd/system/multi-user.target.wants/mi-pc-manager-lock.service
 fi
 
 %postun
@@ -107,8 +125,8 @@ fi
 %{_libexecdir}/mi-pc-manager-helper
 %{_libexecdir}/mi-pc-manager-package
 %{_datadir}/polkit-1/actions/io.github.mangogong.mipcmanager.policy
-%{_prefix}/lib/systemd/system/mi-pc-manager-lock.service
 %dir %{_prefix}/lib/mi-pc-manager
+%{_prefix}/lib/mi-pc-manager/mi-pc-manager-lock.service
 %dir %{_prefix}/lib/mi-pc-manager/adapters
 %dir %{_prefix}/lib/mi-pc-manager/modules
 %dir %{_localstatedir}/lib/mi-pc-manager
@@ -118,6 +136,10 @@ fi
 %{_datadir}/mi-pc-manager/bind-kde-hotkey.sh
 
 %changelog
+* Fri Jan 01 2027 sugar301 <https://github.com/sugar301> - 0.4.0-4
+- Install and enable the boot-load service only while an adapter is locked.
+- Disable and remove the service again on unlock; no boot check remains.
+
 * Fri Jan 01 2027 sugar301 <https://github.com/sugar301> - 0.4.0-3
 - Clarify that reboot keeps the adapter lock and does not restore stock drivers; only unlock restores stock.
 

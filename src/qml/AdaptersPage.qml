@@ -246,8 +246,8 @@ ScrollView {
                     wrapMode: Text.Wrap
                     text: backend.kernelControlState === "locked"
                           ? "当前锁定：" + page.adapterName(backend.activeAdapterId) +
-                            "。重启电脑不会解除锁定，也不会恢复原厂驱动；开机时仍由 systemd 加载该适配器驱动，不需要启动本应用。只有点击“解除锁定”才会恢复原厂驱动并停止开机加载；解除锁定前会先恢复充电上限（若当前为 max-power 会切回 balanced）。"
-                          : "开启锁定需要管理员授权（pkexec）。锁定后，重启电脑不会解除锁定，也不会恢复原厂驱动；适配器驱动由 systemd 在开机时加载，不需要启动本应用。只有点击“解除锁定”才会恢复原厂驱动。开启锁定本身不会自动修改充电上限。"
+                            "。锁定期间已注册 systemd 开机服务；重启电脑不会解除锁定，也不会恢复原厂驱动，开机时由该服务加载适配器驱动，不需要启动本应用。只有点击“解除锁定”才会恢复原厂驱动，并移除开机服务。解除锁定前会先恢复充电上限（若当前为 max-power 会切回 balanced）。"
+                          : "开启锁定需要管理员授权（pkexec）。开启锁定成功后才会注册 systemd 开机服务；重启电脑不会解除锁定，也不会恢复原厂驱动，不需要启动本应用。只有点击“解除锁定”才会恢复原厂驱动并移除开机服务。开启锁定本身不会自动修改充电上限。"
                     font.pixelSize: 11
                     color: theme.textSecondary
                 }

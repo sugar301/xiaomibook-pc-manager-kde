@@ -36,8 +36,9 @@ bash adapters/build-packages.sh --rebuild-drivers
 3. 点击“开启锁定”。helper 会校验 DMI、root 所有权、`vermagic`、Secure Boot 签名和
    模块名，然后卸载原厂 `bitland_mifs_wmi` / `redmi_wmi` 并加载适配器模块。
 
-锁定后重启不会解除锁定，也不会恢复原厂驱动；只有点击“解除锁定”才会卸载适配器并
-恢复原厂驱动。更多细节见各驱动目录的 README 和仓库根目录 README。
+锁定时 helper 会安装并启用 `mi-pc-manager-lock.service`，重启不会解除锁定，也不会
+恢复原厂驱动；只有点击“解除锁定”才会卸载适配器、恢复原厂驱动，并停用和移除该
+开机服务。更多细节见各驱动目录的 README 和仓库根目录 README。
 
 ## 许可
 

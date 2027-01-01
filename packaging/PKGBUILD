@@ -71,7 +71,7 @@ package() {
     "${pkgdir}/usr/share/polkit-1/actions/io.github.mangogong.mipcmanager.policy"
 
   install -Dm644 packaging/mi-pc-manager-lock.service \
-    "${pkgdir}/usr/lib/systemd/system/mi-pc-manager-lock.service"
+    "${pkgdir}/usr/lib/mi-pc-manager/mi-pc-manager-lock.service"
   install -d -m 0755 \
     "${pkgdir}/usr/lib/mi-pc-manager/adapters" \
     "${pkgdir}/usr/lib/mi-pc-manager/modules" \

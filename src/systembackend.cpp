@@ -166,6 +166,33 @@ bool SystemBackend::launchFirstAvailable(const QStringList &candidates,
         setStatus(missingMsg);
         return false;
     }
+
+    // When the desktop launched the application as a KDE systemd app unit,
+    // direct children inherit its cgroup. A long-lived helper tool (for
+    // example plasma-systemmonitor) would then keep the app-*.service active
+    // after the main window and tray have exited. Put desktop tools into an
+    // independent transient user service so they do not hold the app unit.
+    const QString systemdRun = QStandardPaths::findExecutable(QStringLiteral("systemd-run"));
+    if (!systemdRun.isEmpty()) {
+        QStringList runArgs = {
+            QStringLiteral("--user"),
+            QStringLiteral("--quiet"),
+            QStringLiteral("--collect"),
+            QStringLiteral("--service-type=exec"),
+            QStringLiteral("--no-block"),
+            QStringLiteral("--description=Mi PC Manager tool: ") +
+                QFileInfo(exe).fileName(),
+            QStringLiteral("--"),
+            exe,
+        };
+        runArgs += args;
+        if (QProcess::startDetached(systemdRun, runArgs)) {
+            if (!okMsg.isEmpty())
+                setStatus(okMsg);
+            return true;
+        }
+    }
+
     if (QProcess::startDetached(exe, args)) {
         if (!okMsg.isEmpty())
             setStatus(okMsg);
@@ -675,7 +702,7 @@ void SystemBackend::enableAdapter()
 
     const QString id = selected.value(QStringLiteral("id")).toString();
     runHelper({QStringLiteral("lock-adapter"), id},
-              QStringLiteral("已开启内核锁定（重启后保持，直到手动解除）：") +
+              QStringLiteral("已开启内核锁定并注册开机服务（重启后保持，直到手动解除）：") +
                   selected.value(QStringLiteral("name")).toString(),
               QStringLiteral("开启锁定失败"),
               [this]() { refreshAdapters(); });
@@ -692,7 +719,7 @@ void SystemBackend::disableAdapter()
 
     const QString id = m_activeAdapterId;
     runHelper({QStringLiteral("unlock-adapter"), id},
-              QStringLiteral("已解除锁定，原厂驱动已恢复；下次开机不再加载适配器"),
+              QStringLiteral("已解除锁定，原厂驱动已恢复，开机服务已移除"),
               QStringLiteral("解除锁定失败"),
               [this]() { refreshAdapters(); });
 }
