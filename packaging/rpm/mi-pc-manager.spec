@@ -2,11 +2,17 @@
 %global debug_package %{nil}
 
 Name:           mi-pc-manager
+# Requested package version string: 0.4.0-fc45. Epoch 1 keeps it newer than
+# earlier 0.4.0-3 / 0.4.0-4 packages because "fc45" alone sorts below their
+# numeric release under RPM version comparison.
+Epoch:          1
 Version:        0.4.0
-Release:        4%{?dist}
+Release:        fc45
 Summary:        Native Qt6 hardware and power control center for Xiaomi / RedmiBook
-License:        LicenseRef-MITNC-1.0 AND Apache-2.0
+License:        LicenseRef-MITNC-1.0 AND Apache-2.0 AND CC0-1.0
 URL:            https://github.com/sugar301/xiaomibook-pc-manager-kde
+Packager:       sugar301 <https://github.com/sugar301>
+Vendor:         sugar301
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      x86_64
 ExclusiveArch:  x86_64
@@ -45,6 +51,9 @@ they are distributed as separate adapter archives and imported from the
 application's Adapter page. The application starts without loading any kernel
 module.
 
+Project source and issue tracker:
+https://github.com/sugar301/xiaomibook-pc-manager-kde
+
 %prep
 %autosetup -n %{name}-%{version}
 
@@ -78,6 +87,8 @@ install -Dpm0644 packaging/mi-pc-manager.desktop \
     %{buildroot}%{_datadir}/applications/mi-pc-manager.desktop
 install -Dpm0644 packaging/mi-pc-manager-hub.desktop \
     %{buildroot}%{_datadir}/applications/mi-pc-manager-hub.desktop
+install -Dpm0644 packaging/mi-pc-manager.metainfo.xml \
+    %{buildroot}%{_datadir}/metainfo/io.github.mangogong.mipcmanager.metainfo.xml
 sed -i 's|/usr/local/bin/mi-pc-manager|/usr/bin/mi-pc-manager|g' \
     %{buildroot}%{_datadir}/applications/mi-pc-manager.desktop \
     %{buildroot}%{_datadir}/applications/mi-pc-manager-hub.desktop
@@ -132,10 +143,21 @@ fi
 %dir %{_localstatedir}/lib/mi-pc-manager
 %{_datadir}/applications/mi-pc-manager.desktop
 %{_datadir}/applications/mi-pc-manager-hub.desktop
+%{_datadir}/metainfo/io.github.mangogong.mipcmanager.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/mi-pc-manager.svg
 %{_datadir}/mi-pc-manager/bind-kde-hotkey.sh
 
 %changelog
+* Fri Jan 01 2027 sugar301 <https://github.com/sugar301> - 0.4.0-fc45
+- Use the requested package version string 0.4.0-fc45; Epoch 1 keeps it
+  newer than the earlier 0.4.0-3 / 0.4.0-4 packages.
+- Add sugar301 to the MITNC copyright notice while retaining MangoGong's
+  original copyright.
+- Set the RPM Packager and Vendor to sugar301 and add the project URL to
+  the package description.
+- Add AppStream metadata so software centers show sugar301 as the
+  developer instead of an unknown author.
+
 * Fri Jan 01 2027 sugar301 <https://github.com/sugar301> - 0.4.0-4
 - Install and enable the boot-load service only while an adapter is locked.
 - Disable and remove the service again on unlock; no boot check remains.

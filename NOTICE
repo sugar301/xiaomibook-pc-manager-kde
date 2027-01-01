@@ -11,6 +11,10 @@ Modifications, adapter-package support and additional packaging:
   Copyright (c) 2026 sugar301
   Licensed under the same MITNC-1.0 terms.
 
+AppStream metadata:
+  packaging/mi-pc-manager.metainfo.xml is dedicated to the public domain
+  under CC0-1.0.
+
 Kernel driver sources under adapters/drivers/ and their compiled modules:
   GPL-2.0-or-later, see the COPYING files in those directories.
   Based on MangoGong's xiaomi-xmcc-wmi and the Linux kernel

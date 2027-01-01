@@ -9,7 +9,7 @@
 kscreen 集成和桌面工具入口，并在此基础上增加了**可导入的硬件适配器包、按需内核驱动、
 跨重启锁定和 Fedora RPM 打包**。
 
-> 当前版本：`0.4.0`。实机主要验证环境：Redmi Book Pro 14 2024（TM2307）、
+> 当前 RPM 版本：`0.4.0-fc45`。实机主要验证环境：Redmi Book Pro 14 2024（TM2307）、
 > Fedora 45、Linux `7.3.11-300.fc45.x86_64`、KDE Plasma 6 Wayland。
 > TM2426 驱动和适配器包已提供，但需要 REDMI Book Pro 14 2026 真机验证。
 
@@ -114,10 +114,14 @@ adapters/release/xiaomi-tm2307-adapter-1.0.0.tar.gz
 sudo dnf install rpm-build rpmdevtools \
     qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel
 bash packaging/rpm/build-rpm.sh
-sudo dnf install ./dist/mi-pc-manager-0.4.0-4.fc45.x86_64.rpm
+sudo dnf install ./dist/mi-pc-manager-0.4.0-fc45.x86_64.rpm
 ```
 
-RPM **只包含应用本体、helper、Polkit 策略和 systemd 服务模板，不包含适配器或内核模块**。
+RPM 的 `Epoch` 为 1，所以 `rpm -q` 可能显示为 `1:0.4.0-fc45`；这是为了能从已安装的
+`0.4.0-3` / `0.4.0-4` 直接执行 `dnf install` 升级。RPM 的 `Packager`、`Vendor`
+以及 AppStream 元数据里的开发者均显示为 `sugar301`。
+
+RPM **只包含应用本体、helper、Polkit 策略、AppStream 元数据和 systemd 服务模板，不包含适配器或内核模块**。
 安装后从「适配」页导入 `adapters/release/*.tar.gz` 即可。
 
 ### Arch Linux
@@ -245,9 +249,13 @@ MIPC_DEV_ADAPTER_DIR="$PWD/adapters/packages" \
 用户态应用、helper、适配器包定义和文档使用 **MIT + No Claude License
 (MITNC-1.0)**，与参考项目 [MangoGong/mi-pc-manager-linux](https://github.com/MangoGong/mi-pc-manager-linux)
 相同，详见 [LICENSE](./LICENSE) 与 [NOTICE](./NOTICE)。
+原项目版权归 MangoGong 所有；本项目的修改、适配器包支持、打包和文档修改
+版权归 sugar301 所有。
 
 `adapters/drivers/` 下的内核驱动源码和相应预编译模块使用
 **GPL-2.0-or-later**，详见各驱动目录的 `COPYING`。这些驱动是独立内核模块，不属于
 MITNC 用户态应用。
 
 内置 Material Icons 字体来自 Google Material Design Icons，使用 **Apache-2.0**。
+
+AppStream 元数据 `packaging/mi-pc-manager.metainfo.xml` 使用 **CC0-1.0**。

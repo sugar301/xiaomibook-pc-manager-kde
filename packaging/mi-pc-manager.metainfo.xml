@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.mangogong.mipcmanager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-MITNC-1.0 AND Apache-2.0</project_license>
+  <name>Mi PC Manager</name>
+  <name xml:lang="zh_CN">小米电脑管家</name>
+  <summary>Hardware and power control center for Xiaomi / RedmiBook on Linux</summary>
+  <summary xml:lang="zh_CN">Linux 平台小米/红米笔记本硬件与电源控制中心</summary>
+  <developer id="io.github.sugar301">
+    <name>sugar301</name>
+  </developer>
+  <url type="homepage">https://github.com/sugar301/xiaomibook-pc-manager-kde</url>
+  <launchable type="desktop-id">mi-pc-manager.desktop</launchable>
+  <description>
+    <p>Mi PC Manager for Linux is a lightweight Qt6/QML hardware and power control center for Xiaomi and RedmiBook laptops on KDE Plasma and Wayland.</p>
+  </description>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.4.0-fc45" date="2027-01-01"/>
+  </releases>
+</component>
