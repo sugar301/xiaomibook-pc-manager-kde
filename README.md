@@ -114,12 +114,14 @@ adapters/release/xiaomi-tm2307-adapter-1.0.0.tar.gz
 sudo dnf install rpm-build rpmdevtools \
     qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel
 bash packaging/rpm/build-rpm.sh
+# 如果之前安装过 0.4.0-3 / 0.4.0-4，先卸载，再安装新包
+sudo dnf remove mi-pc-manager
 sudo dnf install ./dist/mi-pc-manager-0.4.0-fc45.x86_64.rpm
 ```
 
-RPM 的 `Epoch` 为 1，所以 `rpm -q` 可能显示为 `1:0.4.0-fc45`；这是为了能从已安装的
-`0.4.0-3` / `0.4.0-4` 直接执行 `dnf install` 升级。RPM 的 `Packager`、`Vendor`
-以及 AppStream 元数据里的开发者均显示为 `sugar301`。
+新包显示版本为 `0.4.0-fc45`，没有 Epoch。因为 RPM 会把 `fc45` 判定为比旧包的数字
+release `3` / `4` 更旧，已安装旧版时需要先卸载再安装。RPM 的 `Packager`、`Vendor`
+以及 AppStream 元数据里的开发者均显示为 `sugar301`，RPM 描述中包含仓库地址。
 
 RPM **只包含应用本体、helper、Polkit 策略、AppStream 元数据和 systemd 服务模板，不包含适配器或内核模块**。
 安装后从「适配」页导入 `adapters/release/*.tar.gz` 即可。

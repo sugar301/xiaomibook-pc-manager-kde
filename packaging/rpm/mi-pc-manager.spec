@@ -2,10 +2,6 @@
 %global debug_package %{nil}
 
 Name:           mi-pc-manager
-# Requested package version string: 0.4.0-fc45. Epoch 1 keeps it newer than
-# earlier 0.4.0-3 / 0.4.0-4 packages because "fc45" alone sorts below their
-# numeric release under RPM version comparison.
-Epoch:          1
 Version:        0.4.0
 Release:        fc45
 Summary:        Native Qt6 hardware and power control center for Xiaomi / RedmiBook
@@ -51,7 +47,7 @@ they are distributed as separate adapter archives and imported from the
 application's Adapter page. The application starts without loading any kernel
 module.
 
-Project source and issue tracker:
+GitHub:
 https://github.com/sugar301/xiaomibook-pc-manager-kde
 
 %prep
@@ -149,8 +145,9 @@ fi
 
 %changelog
 * Fri Jan 01 2027 sugar301 <https://github.com/sugar301> - 0.4.0-fc45
-- Use the requested package version string 0.4.0-fc45; Epoch 1 keeps it
-  newer than the earlier 0.4.0-3 / 0.4.0-4 packages.
+- Use the requested package version string 0.4.0-fc45. Because "fc45" sorts
+  below the numeric release of the earlier packages, uninstall an existing
+  mi-pc-manager before installing this release.
 - Add sugar301 to the MITNC copyright notice while retaining MangoGong's
   original copyright.
 - Set the RPM Packager and Vendor to sugar301 and add the project URL to
